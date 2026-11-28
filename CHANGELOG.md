@@ -7,6 +7,15 @@ the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [0.8.0] — 2026-11-28, Version 2026112800
 
+### CI (Nachlieferung 28.11.2026, Version unverändert)
+
+- Release gate (local, mod, enrol): Dienst `mysql:8.4` ohne `MYSQL_USER: 'root'` – der
+  MySQL-Entrypoint lehnte ihn ab, alle Jobs scheiterten beim Container-Start (Läufe 124786856802,
+  124786949585, 124787005615).
+- Prüfkette: `docs/pruefkette/ci_preflight.py` als erster Schritt von `ci_gate.sh` und
+  `ci_gate_tool.sh` (Container, Platzhalter, Matrix, Begleit-Versionen, entfernte Dateien,
+  Release-Artefakt).
+
 ### Tests
 
 - local_adele #14 DoD2-L4: E2E L4 (mod `groups-live.spec.ts`):

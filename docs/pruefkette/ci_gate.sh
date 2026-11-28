@@ -37,6 +37,12 @@ STAGE=$STAGEROOT/plugin
 ASIDE=/home/claude/ci_gate_aside
 rc=0
 
+# Preflight (28.11.2026, CI runs 124786856802/124786949585/124787005615/124819020909): what the CI
+# refuses before any test - service containers, template placeholders, matrix, companion
+# versions per branch, stale files, release artefact. Runs first; a red preflight fails the gate.
+echo "== preflight (tools/ci_preflight.py)"
+for p in ${@:-local mod enrol}; do python3 -I /home/claude/gh/moodle-enrol_adele/docs/pruefkette/ci_preflight.py "$GH/moodle-${p}_adele" --siblings "$GH" || rc=1; done
+
 echo "== toolchain: composer create-project moodlehq/moodle-plugin-ci ^4 (as the CI)"
 rm -rf "$TOOL.new" /tmp/ci_gate_home; mkdir -p /tmp/ci_gate_home; chown $RUNAS /tmp/ci_gate_home
 # As the runner user: as root, composer disables its plugins, and the

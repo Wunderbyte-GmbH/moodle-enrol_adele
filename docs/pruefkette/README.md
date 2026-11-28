@@ -25,7 +25,9 @@ war. Ursachen (belegt):
 
 | Skript | Prüft |
 |---|---|
-| `ci_gate.sh` | Die statischen Schritte der Moodle Plugin CI so, wie die CI sie ausführt (Details unten) |
+| `ci_preflight.py` | Was die CI vor dem ersten Test ablehnt: Container, Platzhalter, Matrix, Begleit-Versionen, entfernte Dateien, Release-Artefakt (Nachtrag 2026-11-28) |
+| `ci_gate.sh` | Die statischen Schritte der Moodle Plugin CI so, wie die CI sie ausführt (Details unten); ruft zuerst `ci_preflight.py` |
+| `ci_gate_tool.sh` | Dasselbe für tool_adeleautogroup mit den Schritten seiner Workflows |
 | `jest_ci.sh` | Die `run`-Schritte von `local_adele/.github/workflows/jest.yml` wörtlich und in ihrer Reihenfolge, auf einer frischen Kopie ohne `node_modules`: Bundle-Gate, Installation, Jest, Lint-Gate, Build-Probe |
 | `package.sh` | Baut die ZIPs **nur**, wenn beide oben grün sind; sonst bricht es mit „PACKAGE REFUSED“ ab |
 | `sync_work.sh` | Bringt den Arbeitsstand in die Testseite (startet den Webserver neu – **nie während eines Browserlaufs**) |
@@ -110,3 +112,29 @@ gemeinsamen Workflow von Wunderbyte; siehe Issue-Entwurf
   sein, sonst verweigert `package.sh` das Paket.
 - Auslöser: Das Bundle-Gate war auf `f618e747` rot, weil `FeedbackModal.vue` im
   Repository blieb, obwohl die Lieferung es entfernt hatte.
+
+## Nachtrag 2026-11-28: Preflight (`ci_preflight.py`)
+
+Anlass: vier rote CI-Läufe, die das Gate nicht sehen konnte, weil sie vor dem ersten Prüfschritt
+scheiterten (belegt aus den Logs):
+
+- **124786856802, 124786949585, 124787005615** (Release gate in local, mod, enrol): Der Dienst
+  `mysql:8.4` startete nicht – „MYSQL_USER="root", MYSQL_USER and MYSQL_PASSWORD are for configuring a
+  regular user and cannot be used for the root user“. Alle sechs Jobs je Lauf brachen beim
+  Container-Start ab. Behoben: `MYSQL_USER` beim mysql-Dienst entfernt.
+- **124819020909** (tool_adeleautogroup, main): lief auf dem uninitialisierten Template-Commit
+  `2ce5ee5` – `add-plugin {{GITHUBUSER}}/moodle-{{COMPONENT}}`.
+
+`ci_preflight.py <plugin> [--branch …] [--siblings …]` prüft deshalb vor dem Gate, aus den Dateien der
+Lieferung: YAML gültig (P1), keine Template-Platzhalter (P2), Dienst-Container startfähig (P3, die
+Regel der MySQL-Entrypoint), Matrix nur Moodle 4.5 und kein PHP 8.1 (P4), Begleit-Plugins je Branch
+mindestens in der Version, die `version.php` verlangt (P5, liest die entfernten Branches der
+Geschwister-Klone), entfernte Dateien nicht vorhanden (P6), Release-Artefakt per `git archive` (P7).
+`ci_gate.sh` und `ci_gate_tool.sh` rufen es als ersten Schritt auf; rot heißt Gate rot.
+
+Gegenprobe: auf `origin/development` (vor dem Fix) meldet P3 in allen drei Plugins den Fehler; auf
+dem Template-Commit des Tools meldet P2 die Platzhalter; auf der ersten Tool-Lieferung meldet P5,
+dass Branch `main` die ADELE-`main`-Stände (2026100728 < 2026112800) installiert hätte.
+
+Grenze: Container werden nicht gestartet (hier kein Docker-Daemon). P3 kennt nur die belegten Regeln
+der Images; ein neuer Image-Fehler wird erst in der CI sichtbar.
