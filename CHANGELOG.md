@@ -5,6 +5,37 @@ All notable changes to `enrol_adele` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] — 2026-12-01, Version 2026120101
+
+Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120101), Nacharbeit zum Re-Audit
+2026120100 (P1-06, local #20). Alle drei ADELE-Plugins auf 2026120101 (mod_adele und enrol_adele
+nur Versionsgleichstand, keine Codeänderung).
+
+### Added
+
+- local_adele #20: inverser Knotenindex `local_adele_lp_nodes` (Kurs × Lernpfad, eindeutig, Index
+  auf `courseid`). `\local_adele\node_index::refresh()/remove()/rebuild()`; gepflegt an allen
+  Schreibstellen des Pfad-JSON (`learning_paths::save_learning_path`, `update_learning_path`,
+  Duplizieren, Löschen, `path_edges`), aufgebaut im Upgrade-Schritt 2026120101 und täglich durch
+  den Task `rebuild_node_index` (03:55).
+
+### Changed
+
+- `enrol_state::get_learningpaths_with_node_course()` liest über den Index statt über
+  `LIKE` auf dem Pfad-JSON: die Arbeit wächst mit der Zahl der Pfade, die den Kurs nennen, nicht
+  mit der Zahl aller Pfade (Abfrageplan beider Datenbanken: Szenario X01 des Tools). Jeder Treffer
+  wird gegen das JSON geprüft; eine veraltete Indexzeile wird korrigiert statt beantwortet.
+- Vertrag (Docblock): unbekannter oder gelöschter Kurs, id ≤ 0 → `[]`; gelöschter Pfad nie
+  gelistet; ein am API vorbei geänderter Pfad fehlt höchstens bis zum nächsten Treffer bzw.
+  nächtlichen Neuaufbau, ist aber nie falsch enthalten.
+
+### Tests
+
+- `issue20_inverse_node_course_api_test`: `test_index_follows_the_api` (Speichern, Ändern,
+  Löschen über die API), `test_drift_deleted_course_and_rebuild` (Drift am API vorbei, gelöschter
+  Kurs, Neuaufbau). Gegenproben I1–I3 (Index nicht gepflegt, Treffer nicht geprüft, kein Vertrag
+  für gelöschte Kurse) machen sie rot.
+
 ## [0.8.0] — 2026-12-01, Version 2026120100
 
 Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120100), Nacharbeit zum Audit vom

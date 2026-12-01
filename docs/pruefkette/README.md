@@ -31,8 +31,13 @@ war. Ursachen (belegt):
 | `run_tool_e2e_ci.sh` | Browserlauf des Tools mit der Eingabe der CI (Variablen nur über die Übertragungszeile des Workflows) |
 | `pu_tool.sh` | PHPUnit des Tools (und weiterer Suiten über `SUITES`) auf beiden Datenbanken, `INIT=1` nach Schemaänderung; T18-Zahlen nach `/tmp/t18_<db>.txt` |
 | `jest_ci.sh` | Die `run`-Schritte von `local_adele/.github/workflows/jest.yml` wörtlich und in ihrer Reihenfolge, auf einer frischen Kopie ohne `node_modules`: Bundle-Gate, Installation, Jest, Lint-Gate, Build-Probe |
-| `package.sh` | Baut die ZIPs **nur**, wenn beide oben grün sind; sonst bricht es mit „PACKAGE REFUSED“ ab |
+| `package.sh` | Baut die ZIPs **nur**, wenn beide oben grün sind; sonst bricht es mit „PACKAGE REFUSED“ ab. Seit 2026120101 liefert es nur die Repository-Überlagerungen; das Installationsarchiv des Tools (M09) entsteht im Nachweis (`release/`) |
 | `sync_work.sh` | Bringt den Arbeitsstand in die Testseite (startet den Webserver neu – **nie während eines Browserlaufs**) |
+| `upg_run.sh` | Upgrade-Szenarien U01/U02 des Tools: frische Seite mit dem Vorbuild 2026112800, U01A/U02A, Code des neuen Builds, Upgrade, U01B/U02B/M08 (`pgsql` oder `mariadb`; `ADMINPASS` setzen) – seit 2026120101 |
+| `itg_full.sh` | Alle Integrationsszenarien des Tools (M01–M08, L01, P01, G01, X01) auf beiden Wegwerfseiten (`itg` PostgreSQL, `itgm` MariaDB) – seit 2026120101 |
+| `t18_full.sh` | Tool-Suite mit T18 in voller Größe (bis 2.000 Personen) und Gruppe `adele_release`, beide Datenbanken, ohne Parallellast – seit 2026120101 |
+| `tool_repo_compare.sh` | Die Tool-Überlagerung gegen `main` des Tool-Repositorys: neu, geändert, unverändert, zu löschen (Re-Audit P0-01) – seit 2026120101 |
+| `mutationen/` | Gegenproben (`mutate.py`: Varianten mit den Tests, die rot werden müssen; `run.sh`; `pw_nosync.sh` für Browser-Gegenproben) – seit 2026120101 hier abgelegt |
 
 `ci_gate.sh` im Einzelnen:
 

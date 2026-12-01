@@ -10,8 +10,11 @@ if [ "${SKIP_GATE:-}" != "I know" ]; then
   bash /tmp/jest_ci.sh > /tmp/jest_last.log 2>&1 || { grep -E "^(FAIL|SKIP)" /tmp/jest_last.log; echo "PACKAGE REFUSED: Jest workflow red (/tmp/jest_last.log)"; exit 1; }
   echo "gate green: $(grep -c '^ok' /tmp/gate_last.log) static steps, Jest workflow $(grep -c '^OK' /tmp/jest_last.log) steps"
 fi
-V=2026120100
-PREV=2026112800
+V=2026120101
+PREV=2026120100
+# The installation archive is evidence only (01.12.2026: deliver only the repository overlays).
+REL=/home/claude/evidence_wip/release
+mkdir -p $REL
 OUT=/mnt/user-data/outputs
 for spec in local_adele:moodle-local_adele mod_adele:moodle-mod_adele enrol_adele:moodle-enrol_adele \
     tool_adeleautogroup:moodle-tool_adeleautogroup; do
@@ -25,14 +28,14 @@ for spec in local_adele:moodle-local_adele mod_adele:moodle-mod_adele enrol_adel
     # The installation archive exactly from git (root adeleautogroup/, export-ignore honoured) of a
     # local commit of exactly this delivery, compared byte for byte with the auditor's tool (M09).
     (cd "$tmp" && git init -q && git add -A && git -c user.name=package -c user.email=package@example.invalid \
-      commit -q -m "tool_adeleautogroup $V" && git rev-parse HEAD > "$OUT/$name-$V-install.commit")
-    sha=$(cat "$OUT/$name-$V-install.commit")
-    rm -f "$OUT/$name-$V-install.zip"
-    git -C "$tmp" archive --format=zip --prefix=adeleautogroup/ "$sha" -o "$OUT/$name-$V-install.zip"
-    (cd "$OUT" && sha256sum "$name-$V-install.zip" > "$name-$V-install.zip.sha256")
-    bash "$src/tests/integration/audit/AG_release_compare.sh" "$tmp" "$sha" "$OUT/$name-$V-install.zip" \
-      > "$OUT/$name-$V-install.compare.txt" 2>&1 || { cat "$OUT/$name-$V-install.compare.txt"; echo "PACKAGE REFUSED: M09"; exit 1; }
-    tail -1 "$OUT/$name-$V-install.compare.txt"
+      commit -q -m "tool_adeleautogroup $V" && git rev-parse HEAD > "$REL/$name-$V-install.commit")
+    sha=$(cat "$REL/$name-$V-install.commit")
+    rm -f "$REL/$name-$V-install.zip"
+    git -C "$tmp" archive --format=zip --prefix=adeleautogroup/ "$sha" -o "$REL/$name-$V-install.zip"
+    (cd "$REL" && sha256sum "$name-$V-install.zip" > "$name-$V-install.zip.sha256")
+    bash "$src/tests/integration/audit/AG_release_compare.sh" "$tmp" "$sha" "$REL/$name-$V-install.zip" \
+      > "$REL/$name-$V-install.compare.txt" 2>&1 || { cat "$REL/$name-$V-install.compare.txt"; echo "PACKAGE REFUSED: M09"; exit 1; }
+    tail -1 "$REL/$name-$V-install.compare.txt"
   fi
   rm -rf "$tmp"
   if [ -f "$OUT/$name-$PREV.zip" ]; then
@@ -43,6 +46,8 @@ for spec in local_adele:moodle-local_adele mod_adele:moodle-mod_adele enrol_adel
   fi
 done
 ls -la $OUT/*-$V.zip
+# The tool as the repository receives it: against main (re-audit P0-01).
+V=$V OUT=$OUT bash /tmp/tool_repo_compare.sh | tee /home/claude/evidence_wip/repository-tool.log
 # The delivery as the repository receives it: what to delete, and the bundle
 # gate on ZIP-over-development with those deletions (2026-11-28, CI red on
 # f618e747: FeedbackModal.vue stayed in the repository).
