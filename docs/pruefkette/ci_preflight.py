@@ -17,6 +17,11 @@ Checks, from the files of the delivery (the working tree), without running the C
   P6  stale files: nothing listed in db/removed_files.txt is present
   P7  release artefact (if the workflow builds one with git archive): forbidden paths do not ship,
       version.php, lang and db do
+  P8  seed variables reach the job: every variable a seed script prints matches the pattern the
+      workflow uses to move "export KEY='value'" lines into $GITHUB_ENV (CI run 124859891677: the
+      pattern [A-Z_] dropped ADELEAUTOGROUP_G1_ID silently)
+  P9  a red browser run delivers evidence: failures are not collected only by error-context.md,
+      which Playwright 1.49 does not write (same run: the bundle held only a server log)
 
 Exit 0 when everything passes; every finding is printed with its rule.
 """
@@ -195,6 +200,36 @@ def p7(root):
             fail('P7', f'release artefact lacks {required}')
 
 
+def bre_class_to_regex(sed_expr):
+    """The key pattern of a sed BRE such as ^export \\([A-Z_][A-Z0-9_]*\\)= as a Python regex."""
+    m = re.search(r'\^export \\\((.*?)\\\)', sed_expr)
+    return re.compile('^' + m.group(1) + '$') if m else None
+
+
+def p8_p9(root):
+    seeds = glob.glob(os.path.join(root, 'tests', '**', 'seed*.php'), recursive=True)
+    keys = set()
+    for seed in seeds:
+        text = open(seed, encoding='utf-8').read()
+        keys.update(re.findall(r"'([A-Z][A-Z0-9_]+)'\s*=>", text))
+        keys.update(re.findall(r'export ([A-Z][A-Z0-9_]+)=', text))
+    for path in workflows(root):
+        name = os.path.relpath(path, root)
+        text = open(path, encoding='utf-8').read()
+        for line in text.splitlines():
+            if 'sed -n' not in line or '^export' not in line or "='" not in line:
+                continue
+            pattern = bre_class_to_regex(line)
+            if not pattern:
+                continue
+            for key in sorted(keys):
+                if not pattern.match(key):
+                    fail('P8', f'{name}: {key} does not match the transfer pattern {pattern.pattern} - '
+                               'dropped silently on the way to $GITHUB_ENV')
+        if 'error-context.md' in text and 'playwright-run.log' not in text and 'keep-failed-videos' not in text:
+            fail('P9', f'{name}: failures are collected by error-context.md only (Playwright 1.49 writes none)')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('root')
@@ -209,13 +244,14 @@ def main():
         p5(root, args.branch or ['development'], args.siblings)
     p6(root)
     p7(root)
+    p8_p9(root)
     name = os.path.basename(root)
     if findings:
         print(f'PREFLIGHT RED {name}')
         for f in findings:
             print('  ' + f)
         return 1
-    print(f'PREFLIGHT GREEN {name} (P1-P7; branches: {", ".join(args.branch or ["development"])})')
+    print(f'PREFLIGHT GREEN {name} (P1-P9; branches: {", ".join(args.branch or ["development"])})')
     return 0
 
 

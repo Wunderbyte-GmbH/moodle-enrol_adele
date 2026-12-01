@@ -5,6 +5,31 @@ All notable changes to `enrol_adele` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] — 2026-12-01, Version 2026120100
+
+Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120100), Nacharbeit zum Audit vom
+01.12.2026. Alle drei ADELE-Plugins auf 2026120100, die Abhängigkeiten untereinander ebenso.
+
+### Added
+
+- local_adele #20: inverse Lese-API in `\local_adele\enrol_state` (keine Verhaltensänderung):
+  - `get_learningpaths_with_node_course(courseid)`: alle Lernpfade, in denen ein Kurs Knotenkurs ist
+    (Vorfilter in SQL, danach exakte Auswertung der Knoten; ein Kurs, dessen id nur Teil einer
+    anderen id ist, passt nicht);
+  - `get_node_courseids_of_learningpath(lpid)` und `get_node_courseids_of_path(json)`;
+  - `get_host_embeddings_for_paths(lpids)`: Einbettungen vieler Pfade in einer Abfrage je 1000;
+  - `get_learningpath_names(lpids)`.
+  Tests: `tests/issue20_inverse_node_course_api_test.php` (Gleichheit mit
+  `host_policy::get_node_courseids()`, Teilstring-ids, gelöschte Pfade, Batch = Einzelabfrage).
+- mod_adele: `host_policy::get_embeddings_for_paths(lpids)` (Batch-Fassung von
+  `get_embeddings_for_path()`, für #20).
+
+### Prüfkette
+
+- Kommentare und Nachweise werden ab dieser Lieferung für alle ADELE-Plugins und
+  `tool_adeleautogroup` gemeinsam geliefert (`adele-0.8.0-2026120100-kommentare.zip`,
+  `-nachweise.zip`).
+
 ## [0.8.0] — 2026-11-28, Version 2026112800
 
 ### CI (Nachlieferung 28.11.2026, Version unverändert)
@@ -14,7 +39,8 @@ the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
   124786949585, 124787005615).
 - Prüfkette: `docs/pruefkette/ci_preflight.py` als erster Schritt von `ci_gate.sh` und
   `ci_gate_tool.sh` (Container, Platzhalter, Matrix, Begleit-Versionen, entfernte Dateien,
-  Release-Artefakt).
+  Release-Artefakt), ergänzt um P8 (Seed-Variablen erreichen den Job) und P9 (Fehlerbündel);
+  `docs/pruefkette/run_tool_e2e_ci.sh` (Browserlauf mit der Eingabe der CI).
 
 ### Tests
 

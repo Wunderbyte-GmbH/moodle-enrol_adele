@@ -28,6 +28,8 @@ war. Ursachen (belegt):
 | `ci_preflight.py` | Was die CI vor dem ersten Test ablehnt: Container, Platzhalter, Matrix, Begleit-Versionen, entfernte Dateien, Release-Artefakt (Nachtrag 2026-11-28) |
 | `ci_gate.sh` | Die statischen Schritte der Moodle Plugin CI so, wie die CI sie ausführt (Details unten); ruft zuerst `ci_preflight.py` |
 | `ci_gate_tool.sh` | Dasselbe für tool_adeleautogroup mit den Schritten seiner Workflows |
+| `run_tool_e2e_ci.sh` | Browserlauf des Tools mit der Eingabe der CI (Variablen nur über die Übertragungszeile des Workflows) |
+| `pu_tool.sh` | PHPUnit des Tools (und weiterer Suiten über `SUITES`) auf beiden Datenbanken, `INIT=1` nach Schemaänderung; T18-Zahlen nach `/tmp/t18_<db>.txt` |
 | `jest_ci.sh` | Die `run`-Schritte von `local_adele/.github/workflows/jest.yml` wörtlich und in ihrer Reihenfolge, auf einer frischen Kopie ohne `node_modules`: Bundle-Gate, Installation, Jest, Lint-Gate, Build-Probe |
 | `package.sh` | Baut die ZIPs **nur**, wenn beide oben grün sind; sonst bricht es mit „PACKAGE REFUSED“ ab |
 | `sync_work.sh` | Bringt den Arbeitsstand in die Testseite (startet den Webserver neu – **nie während eines Browserlaufs**) |
@@ -138,3 +140,28 @@ dass Branch `main` die ADELE-`main`-Stände (2026100728 < 2026112800) installier
 
 Grenze: Container werden nicht gestartet (hier kein Docker-Daemon). P3 kennt nur die belegten Regeln
 der Images; ein neuer Image-Fehler wird erst in der CI sichtbar.
+
+### Nachtrag 2026-11-28, 16 Uhr: P8/P9 und Browserlauf mit CI-Eingabe
+
+Lauf 124859891677 (tool_adeleautogroup, Playwright): `seed.php` gab 14 Variablen aus, der Workflow
+übertrug mit dem Muster `[A-Z_][A-Z_]*` nur 10 – `ADELEAUTOGROUP_G1_ID` u. a. fehlten, der erste
+Journey-Test scheiterte mit „selectOption: options[0]: expected object, got undefined“. Das
+Fehlerbündel enthielt nur das Serverlog, weil es nach `error-context.md` suchte, das Playwright 1.49
+nicht schreibt. Lokal war alles grün, weil die Seed-Ausgabe direkt mit `.` eingelesen wurde.
+
+- `ci_preflight.py` P8: jede Variable eines `seed*.php` muss zum Übertragungsmuster des Workflows
+  passen; P9: Fehlerbündel nicht allein über `error-context.md`.
+- `run_tool_e2e_ci.sh`: Browserlauf, bei dem die Variablen **nur** über die Übertragungszeile des
+  Workflows (aus der YAML gelesen) in den Testprozess gelangen (`env -i`).
+
+Gegenprobe: mit dem Workflow von `origin/main` (8593e22) lokal derselbe Fehler (14 ausgegeben, 10
+übertragen, Test 6 rot, 0 `error-context.md`); Preflight P8/P9 rot. Mit dem Fix 14/14, 8/8 grün.
+
+## Seit 2026120100
+
+- `package.sh` packt auch das Tool und baut dessen **Installationsarchiv** aus Git (Wurzel
+  `adeleautogroup/`, SHA-256) und vergleicht es mit `AG_release_compare.sh` des Auditors (M09).
+- `run_tool_e2e_ci.sh` nimmt `PW_ARGS` (z. B. eine einzelne Spec).
+- Die Integrationsszenarien M01–M08, L01, U01 liegen im Tool (`tests/integration/run.sh`, eigene
+  Wegwerf-Seite, lesendes Datenbankkonto); siehe dort `README.md`.
+

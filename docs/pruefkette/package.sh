@@ -1,5 +1,6 @@
 #!/bin/bash
-# Zip the three plugins (contents at the zip root, as before) and list files removed since $PREV.
+# Zip the three plugins and the tool (contents at the zip root, as before - the overlay for the
+# repositories) and list files removed since $PREV; for the tool also the installation archive (M09).
 set -e
 # No package without the gate (2026-11-23): the static Moodle Plugin CI steps
 # as the CI runs them (fresh toolchain, staged checkout, runner user) and the
@@ -9,21 +10,37 @@ if [ "${SKIP_GATE:-}" != "I know" ]; then
   bash /tmp/jest_ci.sh > /tmp/jest_last.log 2>&1 || { grep -E "^(FAIL|SKIP)" /tmp/jest_last.log; echo "PACKAGE REFUSED: Jest workflow red (/tmp/jest_last.log)"; exit 1; }
   echo "gate green: $(grep -c '^ok' /tmp/gate_last.log) static steps, Jest workflow $(grep -c '^OK' /tmp/jest_last.log) steps"
 fi
-V=2026112800
-PREV=2026112701
+V=2026120100
+PREV=2026112800
 OUT=/mnt/user-data/outputs
-for p in local mod enrol; do
-  src=/home/claude/gh/moodle-${p}_adele
+for spec in local_adele:moodle-local_adele mod_adele:moodle-mod_adele enrol_adele:moodle-enrol_adele \
+    tool_adeleautogroup:moodle-tool_adeleautogroup; do
+  name=${spec%%:*}; src=/home/claude/gh/${spec#*:}
   tmp=$(mktemp -d)
   rsync -a --exclude .git --exclude node_modules --exclude test-results --exclude playwright-report --exclude coverage \
-    --exclude 'blob-report' --exclude '.nyc_output' "$src/" "$tmp/"
-  rm -f "$OUT/${p}_adele-$V.zip"
-  (cd "$tmp" && zip -qr -X "$OUT/${p}_adele-$V.zip" .)
+    --exclude 'blob-report' --exclude '.nyc_output' --exclude results.json "$src/" "$tmp/"
+  rm -f "$OUT/$name-$V.zip"
+  (cd "$tmp" && zip -qr -X "$OUT/$name-$V.zip" .)
+  if [ "$name" = tool_adeleautogroup ]; then
+    # The installation archive exactly from git (root adeleautogroup/, export-ignore honoured) of a
+    # local commit of exactly this delivery, compared byte for byte with the auditor's tool (M09).
+    (cd "$tmp" && git init -q && git add -A && git -c user.name=package -c user.email=package@example.invalid \
+      commit -q -m "tool_adeleautogroup $V" && git rev-parse HEAD > "$OUT/$name-$V-install.commit")
+    sha=$(cat "$OUT/$name-$V-install.commit")
+    rm -f "$OUT/$name-$V-install.zip"
+    git -C "$tmp" archive --format=zip --prefix=adeleautogroup/ "$sha" -o "$OUT/$name-$V-install.zip"
+    (cd "$OUT" && sha256sum "$name-$V-install.zip" > "$name-$V-install.zip.sha256")
+    bash "$src/tests/integration/audit/AG_release_compare.sh" "$tmp" "$sha" "$OUT/$name-$V-install.zip" \
+      > "$OUT/$name-$V-install.compare.txt" 2>&1 || { cat "$OUT/$name-$V-install.compare.txt"; echo "PACKAGE REFUSED: M09"; exit 1; }
+    tail -1 "$OUT/$name-$V-install.compare.txt"
+  fi
   rm -rf "$tmp"
-  unzip -Z1 "$OUT/${p}_adele-$PREV.zip" | sort > /tmp/old_$p.txt
-  unzip -Z1 "$OUT/${p}_adele-$V.zip" | sort > /tmp/new_$p.txt
-  echo "== ${p}_adele removed since $PREV:"
-  comm -23 /tmp/old_$p.txt /tmp/new_$p.txt
+  if [ -f "$OUT/$name-$PREV.zip" ]; then
+    unzip -Z1 "$OUT/$name-$PREV.zip" | sort > /tmp/old_$name.txt
+    unzip -Z1 "$OUT/$name-$V.zip" | sort > /tmp/new_$name.txt
+    echo "== $name removed since $PREV:"
+    comm -23 /tmp/old_$name.txt /tmp/new_$name.txt
+  fi
 done
 ls -la $OUT/*-$V.zip
 # The delivery as the repository receives it: what to delete, and the bundle
