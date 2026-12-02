@@ -1,4 +1,4 @@
-# Prüfkette vor jeder Lieferung (Stand 2026-11-23)
+# Prüfkette vor jeder Lieferung (Stand 2026-11-23, ergänzt bis 2026-12-02)
 
 Anlass: Der Moodle-Plugin-CI-Lauf vom 2026-11-23 auf `2026112300` war rot
 (codechecker in local und mod, grunt in mod), obwohl die lokale Prüfung grün
@@ -33,10 +33,16 @@ war. Ursachen (belegt):
 | `jest_ci.sh` | Die `run`-Schritte von `local_adele/.github/workflows/jest.yml` wörtlich und in ihrer Reihenfolge, auf einer frischen Kopie ohne `node_modules`: Bundle-Gate, Installation, Jest, Lint-Gate, Build-Probe |
 | `package.sh` | Baut die ZIPs **nur**, wenn beide oben grün sind; sonst bricht es mit „PACKAGE REFUSED“ ab. Seit 2026120101 liefert es nur die Repository-Überlagerungen; das Installationsarchiv des Tools (M09) entsteht im Nachweis (`release/`) |
 | `sync_work.sh` | Bringt den Arbeitsstand in die Testseite (startet den Webserver neu – **nie während eines Browserlaufs**) |
-| `upg_run.sh` | Upgrade-Szenarien U01/U02 des Tools: frische Seite mit dem Vorbuild 2026112800, U01A/U02A, Code des neuen Builds, Upgrade, U01B/U02B/M08 (`pgsql` oder `mariadb`; `ADMINPASS` setzen) – seit 2026120101 |
-| `itg_full.sh` | Alle Integrationsszenarien des Tools (M01–M08, L01, P01, G01, X01) auf beiden Wegwerfseiten (`itg` PostgreSQL, `itgm` MariaDB) – seit 2026120101 |
+| `upg_run.sh` | Upgrade-Szenarien des Tools: frische Seite mit einem Vorbuild (`2026112800` oder `2026120100`), U01A/U02A/U03A, Code des neuen Builds, Upgrade, U01B/U02B/U03B/M08 (`pgsql` oder `mariadb`; `ADMINPASS` setzen) – seit 2026120101, Vorbuild wählbar seit 2026120200 |
+| `itg_full.sh` | Alle Integrationsszenarien des Tools (M01–M08, L01, P01, G01, X01, C01–C03, X02, X03) auf beiden Wegwerfseiten (`itg` PostgreSQL, `itgm` MariaDB) – seit 2026120101, C/X02/X03 seit 2026120200 |
 | `t18_full.sh` | Tool-Suite mit T18 in voller Größe (bis 2.000 Personen) und Gruppe `adele_release`, beide Datenbanken, ohne Parallellast – seit 2026120101 |
 | `tool_repo_compare.sh` | Die Tool-Überlagerung gegen `main` des Tool-Repositorys: neu, geändert, unverändert, zu löschen (Re-Audit P0-01) – seit 2026120101 |
+| `ci_services.sh` | Getrennte Datenbankinstanzen für nachgespielte GitHub-Jobs (PostgreSQL 55432, MariaDB 33306); `reset-pg`/`reset-my` je Job wie die Service-Container des Workflows – seit 2026120200 |
+| `ci_replay.py` | Spielt einen Job eines Tool-Workflows Schritt für Schritt nach, wie der Runner ihn ausführt: Checkout = Überlagerung als Commit auf der Repository-Historie, Ports auf die getrennten Instanzen, `GITHUB_ENV`/`GITHUB_PATH`/Artefakte wie auf GitHub; jeder andere `uses:`-Schritt gilt als nicht nachgespielt und macht den Job rot – seit 2026120200 (Anlass: CI-Schritte, die lokal nie liefen) |
+| `replay_integration.sh` | Alle Jobs von `integration.yml` für eine Datenbank mit `ci_replay.py` (Szenarien, Upgrade von 2026112800 und 2026120100, T20/T18) – seit 2026120200 |
+| `delivery_repos.sh` | Lokale Spiegel der drei ADELE-Repositories mit einem Commit genau der Überlagerung (wie nach dem Push); gibt Commit und Tree aus – Grundlage der Tree-Pins und des Nachspielens – seit 2026120200 |
+| `gate_checks.sh`, `gate_fixture.py`, `gh_stub.py` | Gegenproben des Release-Gates: das Gate läuft auf dem zu liefernden Commit gegen Fixture-Läufe (ein `gh`-Stellvertreter beantwortet `gh api` und `gh run download` aus Dateien); grün im Normalfall, je ein eingebauter Fehler muss rot werden – seit 2026120200 |
+| `itg_fresh.sh` | Leert die beiden Wegwerfseiten (`itg_`-Tabellen, Datenverzeichnisse) vor einer Neuinstallation – seit 2026120200 |
 | `mutationen/` | Gegenproben (`mutate.py`: Varianten mit den Tests, die rot werden müssen; `run.sh`; `pw_nosync.sh` für Browser-Gegenproben) – seit 2026120101 hier abgelegt |
 
 `ci_gate.sh` im Einzelnen:
@@ -170,3 +176,26 @@ Gegenprobe: mit dem Workflow von `origin/main` (8593e22) lokal derselbe Fehler (
 - Die Integrationsszenarien M01–M08, L01, U01 liegen im Tool (`tests/integration/run.sh`, eigene
   Wegwerf-Seite, lesendes Datenbankkonto); siehe dort `README.md`.
 
+
+## Nachtrag 2026-12-02: wiederkehrende CI-Fehler des Tools – gemeinsame Ursache
+
+Die roten Läufe vom 01.12.2026 (Logs 126412307476 und die vier Hauptjobs samt Coverage) hatten
+dieselbe Ursache wie die davor: **Schritte und Dateien der Workflows, die lokal nie ausgeführt
+wurden.** Belegt:
+
+1. `tests/integration/ci/moodle.sh` und `site.sh` fehlten im Commit, weil `.gitignore` ein
+   ungebundenes `ci/` enthielt (`git check-ignore -v`); lokal lagen die Dateien vor.
+2. Der neue Verify-Schritt verglich byte-genau und stieß auf die `phpunit.xml`, die
+   `moodle-plugin-ci install` in jedes Plugin schreibt – lokal lief der Schritt nie.
+3. `run.sh` startete `scenario.php` aus dem Checkout statt aus dem installierten Plugin
+   (`config.php` nicht gefunden) – lokal liegen Checkout und Installation am selben Ort.
+
+Gegenmaßnahme (seit 2026120200, vor jeder Lieferung):
+
+- `tools/tree_check.py` (auch als CI-Job „Stale files“ und Schritt 1 des Release-Gates): jeder
+  Pfad, den Workflows und Skripte aufrufen, ist im Git-Tree des Commits; nichts Getracktes ist
+  ignoriert. Gegenprobe: auf 7404c8a meldet es die vier fehlenden Aufrufe.
+- `ci_replay.py` spielt die Jobs der Tool-Workflows auf dem Commit nach, wie er gepusht wird
+  (getrennte Datenbankinstanzen, Begleiter aus `delivery_repos.sh`). Nicht nachspielbar sind
+  Schritte, die Binärdownloads brauchen (`moodle-plugin-ci install` lädt Node, Playwright-Browser
+  aus dem Netz); sie werden als NOT REPLAYED ausgewiesen, nicht als grün.

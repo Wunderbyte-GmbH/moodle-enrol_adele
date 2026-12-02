@@ -1,5 +1,8 @@
-"""Counter-checks of 01.12.2026 (renewed for 2026120101: R3 by identity; O, L, H, G, I new): each mutation re-introduces one defect the audit named; the tests
-listed for it must turn red. Applied to the test site's copy only."""
+"""Counter-checks of 01.12.2026, renewed for 2026120200 (re-audit 2026120101): each mutation re-introduces one
+defect an audit named; the tests listed for it must turn red. U (N02 ownership migration), C (N03 cleanup and
+privacy under the course lock), I (N04 local_adele node index), N (N05 repair) are new; L2 and I1 are replaced by
+U1-U5 and I7. Test kinds: tool PHPUnit file, LOCAL:<file>, PLAYWRIGHT:<spec>, SCENARIO:<id> (two-process
+integration scenario on the PostgreSQL integration site). Applied to the test site's copy only."""
 import sys
 root = '/home/claude/moodlefix/admin/tool/adeleautogroup/'
 R = 'classes/local/reconciler.php'
@@ -81,7 +84,7 @@ M = {
  # P2: holds ignored by the run.
  'P2_hold_ignored': ([
   (R, "                if (isset($data->holds[$userid])) {", "                if (false) {"),
- ], 'tests/privacy/provider_test.php'),
+ ], 'tests/privacy/provider_test.php tests/race_test.php'),
  # O2 (P0-04/05): no re-check in the person's transaction - the snapshot decides.
  'O2_no_still_as_planned': ([
   (R, "            if (!$this->still_as_planned($target, $userid, $courseid, $m)) {", "            if (false) {"),
@@ -94,10 +97,6 @@ M = {
  'L1_review_keeps_all': ([
   (R, "                        $DB->delete_records('tool_adeleautogroup_source', ['id' => $source->id]);\n                        $counts['dropped']++;",
       "                        $DB->set_field('tool_adeleautogroup_source', 'legacy', 0, ['id' => $source->id]);\n                        $counts['dropped']++;"),
- ], 'tests/legacy_test.php'),
- # L2 (E1/P0-04): the migration takes over every old marker without the proof of origin.
- 'L2_migration_takes_all_markers': ([
-  ('classes/local/migration.php', "                AND gm.timeadded >= m.timecreated\",", "\","),
  ], 'tests/legacy_test.php'),
  # H1 (E2/P0-05): a hold never ends (no end with the phase, no maximum duration).
  'H1_hold_never_ends': ([
@@ -119,11 +118,6 @@ M = {
  'G3_repair_page_old_name': ([
   ('repair.php', "if (targets::is_existing($target)) {", "if (false) {"),
  ], 'PLAYWRIGHT:repair.spec.js'),
- # I1 (local #20): local_adele does not keep its inverse index on save.
- 'I1_index_not_kept': ([
-  ('LOCAL:classes/learning_paths.php', "            node_index::refresh((int) $id, (string) $data->json);", "            // no index"),
-  ('LOCAL:classes/learning_paths.php', "            node_index::refresh((int) $id, (string) $data->json);", "            // no index"),
- ], 'LOCAL:tests/issue20_inverse_node_course_api_test.php'),
  # I2 (local #20): a stale index row is answered instead of checked against the JSON.
  'I2_index_not_verified': ([
   ('LOCAL:classes/enrol_state.php', "            if (in_array($courseid, self::get_node_courseids_of_path((string) $row->json), true)) {", "            if (true) {"),
@@ -131,6 +125,84 @@ M = {
  # I3 (local #20): no contract for an unknown or deleted course.
  'I3_no_deleted_course_contract': ([
   ('LOCAL:classes/enrol_state.php', "        if ($courseid <= 0 || !$DB->record_exists('course', ['id' => $courseid])) {", "        if ($courseid <= 0) {"),
+ ], 'LOCAL:tests/issue20_inverse_node_course_api_test.php'),
+ # U1 (N02): the proof accepts a row of the same second as its record (>=).
+ 'U1_proof_same_second': ([
+  ('classes/local/migration.php', "'(gm.timeadded > m.timecreated OR", "'(gm.timeadded >= m.timecreated OR"),
+ ], 'tests/legacy_test.php'),
+ # U2 (N02): the proof without the time of the installation (a real own row of the same second as its record is not proven).
+ 'U2_proof_without_installation': ([
+  ('classes/local/migration.php', "'(gm.timeadded > m.timecreated OR gm.timeadded > :installed)'", "'(gm.timeadded > m.timecreated)'"),
+ ], 'tests/legacy_test.php'),
+ # U3 (N02): the identities the first 2026120101 step took over are not checked again.
+ 'U3_no_recheck_of_first_step': ([
+  ('classes/local/migration.php', "        if (!$step) {\n            return;\n        }", "        if (true) {\n            return;\n        }"),
+ ], 'tests/legacy_test.php'),
+ # U4 (N02): an unclear row stays managed until a run (ledger, course page and reports say "managed").
+ 'U4_unclear_stays_managed': ([
+  ('classes/local/migration.php', "            self::mark_foreign(\"id $in\", $inparams);\n", ""),
+  ('classes/local/migration.php', "            self::mark_foreign(\"id $in\", $inparams);\n", ""),
+ ], 'tests/legacy_test.php'),
+ # U5 (N02): a row without proof is taken over all the same.
+ 'U5_unproven_taken_over': ([
+  ('classes/local/migration.php', "$row->proven ? (int) $row->gmid : self::UNCLEAR", "(int) $row->gmid"),
+ ], 'tests/legacy_test.php'),
+ # C1 (N03 a): the hold cleanup reads outside the lock and deletes what it read (barrier between read and delete).
+ 'C1_holds_read_outside_lock': ([
+  ('classes/local/cleanup.php', "            reconciler::hook('cleanup', ['what' => 'holds', 'courseid' => $id]);\n            $count += (int) lock::try_course($id, fn() => self::expired_holds_of($id, $now));",
+   "            $count += self::expired_holds_of($id, $now);"),
+  ('classes/local/cleanup.php', "        foreach (array_chunk($ended, adele_adapter::CHUNK) as $chunk) {\n            [$insql, $params] = $DB->get_in_or_equal($chunk);\n            $DB->delete_records_select('tool_adeleautogroup_hold'",
+   "        reconciler::hook('cleanup', ['what' => 'holds', 'courseid' => $courseid]);\n        foreach (array_chunk($ended, adele_adapter::CHUNK) as $chunk) {\n            [$insql, $params] = $DB->get_in_or_equal($chunk);\n            $DB->delete_records_select('tool_adeleautogroup_hold'"),
+ ], 'SCENARIO:C01'),
+ # C2 (N03 b): the ledger retention reads outside the lock and deletes what it read.
+ 'C2_ledger_read_outside_lock': ([
+  ('classes/local/cleanup.php', "            reconciler::hook('cleanup', ['what' => 'ledger', 'courseid' => $courseid]);\n", ""),
+  ('classes/local/cleanup.php', "                self::sources($ids);\n                reconciler::hook('cleanup-delete'",
+   "                reconciler::hook('cleanup', ['what' => 'ledger', 'courseid' => $courseid]);\n                self::sources($ids);\n                reconciler::hook('cleanup-delete'"),
+  ('classes/local/cleanup.php', "lock::try_course($courseid, fn() => self::in_transaction($delete))", "self::in_transaction($delete)"),
+ ], 'SCENARIO:C02'),
+ # C3 (N03 c): the privacy deletion of all users reads the people before the course lock.
+ 'C3_privacy_people_read_before_lock': ([
+  ('classes/privacy/provider.php', "        $lock = \\tool_adeleautogroup\\local\\lock::course($courseid);\n        $transaction = null;",
+   "        if ($userids === null) {\n            $userids = array_map('intval', $DB->get_fieldset_select('tool_adeleautogroup_member', 'DISTINCT userid',\n                'courseid = ?', [$courseid]));\n        }\n        $lock = \\tool_adeleautogroup\\local\\lock::course($courseid);\n        $transaction = null;"),
+ ], 'SCENARIO:C03'),
+ # C4 (N03): a failure in the middle of a cleanup is committed, not rolled back.
+ 'C4_cleanup_no_rollback': ([
+  ('classes/local/cleanup.php', "            $transaction->rollback($e);\n        }\n        $transaction->allow_commit();",
+   "            $transaction->allow_commit();\n            throw $e;\n        }\n        $transaction->allow_commit();"),
+ ], 'tests/cleanup_test.php'),
+ # C5 (N03): records written after a course or person was deleted stay (no orphan sweep).
+ 'C5_no_orphan_sweep': ([
+  ('classes/local/cleanup.php', "    public static function orphans(): int {\n        global $DB;", "    public static function orphans(): int {\n        global $DB;\n        return 0;"),
+ ], 'tests/cleanup_test.php'),
+ # N1 (N05): repair onto the group of a rule without target, policy not checked.
+ 'N1_link_without_policy_check': ([
+  ('classes/local/targets.php', "            if ($spec->mapkey === 'g:' . $groupid && $spec->conflict) {", "            if (false) {"),
+ ], 'tests/config_test.php'),
+ # I4 (N04): refresh without the path lock (two refreshes at once).
+ 'I4_refresh_without_lock': ([
+  ('LOCAL:classes/node_index.php', "        $lock = self::lock($learningpathid);\n        try {\n            return self::in_transaction(fn() => self::sync($learningpathid)[1]);\n        } finally {\n            $lock->release();\n        }",
+   "        return self::in_transaction(fn() => self::sync($learningpathid)[1]);"),
+ ], 'SCENARIO:X02'),
+ # I5 (N04): the read API repairs the index (writes on a read, also in the preview).
+ 'I5_read_api_writes': ([
+  ('LOCAL:classes/enrol_state.php', "        // The index (#20) bounds the work by the paths that name the course;", "        node_index::rebuild();\n        // The index (#20) bounds the work by the paths that name the course;"),
+ ], 'LOCAL:tests/issue20_inverse_node_course_api_test.php SCENARIO:X03'),
+ # I6 (N04): the rebuild indexes a copy of the JSON read before it reached the path.
+ 'I6_rebuild_pre_read_json': ([
+  ('LOCAL:classes/node_index.php', "    public static function set_test_hook(", "    /** @var array Mutation I6. */\n    public static $pre = [];\n\n    public static function set_test_hook("),
+  ('LOCAL:classes/node_index.php', "        sort($ids);\n", "        sort($ids);\n        self::$pre = $DB->get_records_menu('local_adele_learning_paths', null, '', 'id, json');\n"),
+  ('LOCAL:classes/node_index.php', "        $stored = $DB->get_field('local_adele_learning_paths', 'json', ['id' => $learningpathid]);",
+   "        $stored = self::$pre[$learningpathid] ?? $DB->get_field('local_adele_learning_paths', 'json', ['id' => $learningpathid]);"),
+ ], 'LOCAL:tests/issue20_inverse_node_course_api_test.php SCENARIO:X02'),
+ # I7 (N04, replaces I1): a save through local_adele does not keep the index.
+ 'I7_write_without_index': ([
+  ('LOCAL:classes/node_index.php', "                $result = $write();\n                self::sync($learningpathid);\n                return $result;", "                $result = $write();\n                return $result;"),
+ ], 'LOCAL:tests/issue20_inverse_node_course_api_test.php'),
+ # I8 (N04): path and index are not written as one (no transaction).
+ 'I8_write_not_atomic': ([
+  ('LOCAL:classes/node_index.php', "            return self::in_transaction(function () use ($learningpathid, $write) {\n                $result = $write();\n                self::sync($learningpathid);\n                return $result;\n            });",
+   "            $result = $write();\n            self::sync($learningpathid);\n            return $result;"),
  ], 'LOCAL:tests/issue20_inverse_node_course_api_test.php'),
 }
 if sys.argv[1] == '--list':

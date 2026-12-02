@@ -5,6 +5,31 @@ All notable changes to `enrol_adele` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] — 2026-12-02, Version 2026120200
+
+Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120200), Nacharbeit zum Re-Audit
+2026120101 (N04, local #20). Alle drei ADELE-Plugins auf 2026120200 (mod_adele und enrol_adele nur
+Versionsgleichstand, keine Codeänderung).
+
+### Changed
+
+- local_adele #20: Pfad und Knotenindex sind eine Änderung. `node_index::write()` / `insert()`
+  nehmen den Pfad-Lock (`local_adele_lp_nodes`, Schlüssel `path<id>`), schreiben den Pfad und die
+  Indexzeilen aus dem dann gespeicherten JSON in einer Transaktion (Rollback bei Fehler); alle
+  Schreibstellen (`learning_paths` Speichern, Ändern, Duplizieren, Löschen; `path_edges`) laufen
+  darüber. `refresh()` und `rebuild()` nehmen denselben Lock und lesen das JSON unter ihm;
+  `rebuild()` erfasst auch Indexzeilen gelöschter Pfade. Neuer String `error_lpnodes_lock`.
+- `enrol_state::get_learningpaths_with_node_course()` schreibt nicht mehr: ein veralteter Treffer
+  wird gegen das JSON geprüft und weggelassen, nicht korrigiert (Vertrag im Docblock).
+- Upgrade-Schritt 2026120200: `node_index::rebuild()`.
+
+### Tests
+
+- `issue20_inverse_node_course_api_test`: neu `test_read_api_never_writes`, `test_write_is_atomic`,
+  `test_rebuild_reads_the_json_stored_now`; `test_drift_deleted_course_and_rebuild` auf die nur
+  lesende API umgestellt. Zwei-Prozess-Szenarien X02 (parallele Änderungen, Rebuild während Änderung
+  und Löschung, parallele Refreshes) und X03 (Vorschau auf veraltetem Index) im Tool.
+
 ## [0.8.0] — 2026-12-01, Version 2026120101
 
 Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120101), Nacharbeit zum Re-Audit

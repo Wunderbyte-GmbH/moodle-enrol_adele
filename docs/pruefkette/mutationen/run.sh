@@ -1,7 +1,8 @@
 #!/bin/bash
 # Each mutation must turn its tests red (pgsql). The site's copies are restored afterwards.
-# Test kinds: tool PHPUnit file, LOCAL:<local_adele PHPUnit file>, PLAYWRIGHT:<spec> (browser run).
-S=/tmp/claude-0/-home-claude/de0bba9f-befc-51ef-8a1d-618fae4c7428/scratchpad/mut1202
+# Test kinds: tool PHPUnit file, LOCAL:<local_adele PHPUnit file>, PLAYWRIGHT:<spec> (browser run),
+# SCENARIO:<id> (two-process integration scenario on the PostgreSQL integration site itg).
+S=/tmp/claude-0/-home-claude/de0bba9f-befc-51ef-8a1d-618fae4c7428/scratchpad/mut0200
 cd /home/claude/moodlefix
 OUT=$S/results.txt
 : > $OUT
@@ -23,6 +24,11 @@ python3 -I $S/mutate.py --list | while read -r m files; do
         log=$(NO_SYNC=1 PW_ARGS="$spec" bash $S/pw_nosync.sh 2>&1)
         echo "$log" | grep -aE "✓|✘|passed|failed" | sed "s|^|  $spec: |" >> $OUT
         echo "$log" | grep -q "^exit 0$" || red=1 ;;
+      SCENARIO:*)
+        sc=${f#SCENARIO:}; sout=$S/scenario-$m-$sc; rm -rf "$sout"
+        log=$(ADELE_SITE=itg ADELEAUTOGROUP_INTEGRATION=writes-test-data AG_DRIVER=pgsql AG_DATABASE=moodle           AG_CONNECTION="-h 127.0.0.1 -U ag_audit" bash admin/tool/adeleautogroup/tests/integration/run.sh           /home/claude/moodlefix "$sout" "$sc" 2>&1)
+        grep -h "FAIL\|checks" "$sout"/$sc*-result.txt 2>/dev/null | sed "s|^|  $f: |" >> $OUT
+        grep -qE "checks, 0 failed" "$sout/00-summary.txt" 2>/dev/null || red=1 ;;
       LOCAL:*)
         log=$(vendor/bin/phpunit local/adele/${f#LOCAL:} 2>&1)
         echo "$log" | grep -E "^[0-9]+\) |^Tests:|^OK" | sed "s|^|  $f: |" >> $OUT
