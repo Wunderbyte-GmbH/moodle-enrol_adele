@@ -4,7 +4,7 @@
 V=${V:?version}
 OUT=${OUT:-/mnt/user-data/outputs}
 R=/home/claude/cmp_main/tool
-D=/home/claude/evidence_wip/repository
+D=${EVID:-/home/claude/evidence_wip}/repository
 mkdir -p $D
 git -C $R fetch -q origin main && git -C $R checkout -q origin/main
 head=$(git -C $R rev-parse --short=7 HEAD)

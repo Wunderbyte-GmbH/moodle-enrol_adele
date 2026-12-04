@@ -15,7 +15,8 @@ for p in local mod enrol; do
   rsync -a --delete --exclude .git --exclude node_modules --exclude test-results --exclude playwright-report \
     --exclude coverage --exclude blob-report --exclude .nyc_output --exclude results.json \
     "/home/claude/gh/moodle-${p}_adele/" "$wt/r/"
-  git -C "$wt/r" add -A
+  # Modes as the upload sets them (02.12.2026: the push kept the repository's modes, new files 644):
+  git -C "$wt/r" -c core.fileMode=false add -A
   git -C "$wt/r" -c user.name=delivery -c user.email=delivery@example.invalid commit -q --allow-empty -m "delivery (local replay)"
   git -C "$wt/r" push -q -f origin HEAD:development
   printf '%s_adele\t%s\t%s\n' "$p" "$(git -C "$wt/r" rev-parse HEAD)" "$(git -C "$wt/r" rev-parse 'HEAD^{tree}')"

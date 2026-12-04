@@ -18,7 +18,30 @@ def record(key, previous=None):
     open(os.path.join(d, f'{key}.tsv'), 'w').write(f'tool_adeleautogroup\tcheckout\t{sha}\t2026120200\t{tooltree}\n' + rec)
     if previous:
         open(os.path.join(d, f'{key}.previous.tsv'), 'w').write(previous)
+    open(os.path.join(d, f'{key}.counts'), 'w').write(counts(key))
     return f'adele-shas-{key}-{sha}'
+WF = yaml.safe_load(open('.github/workflows/integration.yml'))
+def named(job):
+    import re
+    ids = []
+    for st in WF['jobs'][job]['steps']:
+        run_ = str(st.get('run', ''))
+        if 'tests/integration/run.sh' in run_:
+            ids += re.findall(r'\b[A-Z][0-9]{2}[A-Z]?\b', run_.split('run.sh', 1)[1])
+    return ids
+def counts(key):
+    # what ci-record.sh writes for a green job of that kind
+    if key.startswith('ci-'):
+        return 'phpunit\tphpunit\t94\tok\nbehat\tscenarios\t4\tok\n'
+    if key == 'coverage':
+        return 'phpunit\tphpunit\t94\tok\n'
+    if key.startswith('scenarios-'):
+        return ''.join(f'scenario\t{i}\t5\tok\n' for i in named('scenarios'))
+    if key.startswith('upgrade-'):
+        return ''.join(f'scenario\t{i}\t3\tok\n' for i in named('upgrade'))
+    if key.startswith('t20-'):
+        return ''.join(f'phpunit\tt20-{s}_testsuite\t70\tok\n' for s in ('local_adele', 'mod_adele', 'enrol_adele')) + 'phpunit\tt18-phpunit\t1\tok\n'
+    return ''
 steps = [{'name': n, 'conclusion': 'success'} for n in ['PHPUnit tests', 'Behat features',
          'Story coverage T01-T25 (every story has evidence, every reference exists)']]
 ci = [{'name': f'CI / MOODLE_405_STABLE / PHP {p} / {db}', 'conclusion': 'success', 'steps': steps}

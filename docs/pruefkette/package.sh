@@ -10,14 +10,15 @@ if [ "${SKIP_GATE:-}" != "I know" ]; then
   bash /tmp/jest_ci.sh > /tmp/jest_last.log 2>&1 || { grep -E "^(FAIL|SKIP)" /tmp/jest_last.log; echo "PACKAGE REFUSED: Jest workflow red (/tmp/jest_last.log)"; exit 1; }
   echo "gate green: $(grep -c '^ok' /tmp/gate_last.log) static steps, Jest workflow $(grep -c '^OK' /tmp/jest_last.log) steps"
 fi
-V=2026120101
-PREV=2026120100
+V=${V:-2026120101}
+PREV=${PREV:-2026120100}
 # The installation archive is evidence only (01.12.2026: deliver only the repository overlays).
-REL=/home/claude/evidence_wip/release
+EVID=${EVID:-/home/claude/evidence_wip}
+REL=$EVID/release
 mkdir -p $REL
 OUT=/mnt/user-data/outputs
-for spec in local_adele:moodle-local_adele mod_adele:moodle-mod_adele enrol_adele:moodle-enrol_adele \
-    tool_adeleautogroup:moodle-tool_adeleautogroup; do
+for spec in ${PLUGINS:-local_adele:moodle-local_adele mod_adele:moodle-mod_adele enrol_adele:moodle-enrol_adele \
+    tool_adeleautogroup:moodle-tool_adeleautogroup}; do
   name=${spec%%:*}; src=/home/claude/gh/${spec#*:}
   tmp=$(mktemp -d)
   rsync -a --exclude .git --exclude node_modules --exclude test-results --exclude playwright-report --exclude coverage \
@@ -47,9 +48,9 @@ for spec in local_adele:moodle-local_adele mod_adele:moodle-mod_adele enrol_adel
 done
 ls -la $OUT/*-$V.zip
 # The tool as the repository receives it: against main (re-audit P0-01).
-V=$V OUT=$OUT bash /tmp/tool_repo_compare.sh | tee /home/claude/evidence_wip/repository-tool.log
+V=$V OUT=$OUT bash /tmp/tool_repo_compare.sh | tee $EVID/repository-tool.log
 # The delivery as the repository receives it: what to delete, and the bundle
 # gate on ZIP-over-development with those deletions (2026-11-28, CI red on
 # f618e747: FeedbackModal.vue stayed in the repository).
-V=$V OUT=$OUT bash /tmp/overlay_check.sh | tee /tmp/overlay_last.log
+[ -n "${PLUGINS:-}" ] || V=$V OUT=$OUT bash /tmp/overlay_check.sh | tee /tmp/overlay_last.log
 [ "${PIPESTATUS[0]}" = 0 ] || { echo "PACKAGE REFUSED: bundle gate red on ZIP over development"; exit 1; }

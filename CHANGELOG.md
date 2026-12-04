@@ -5,6 +5,51 @@ All notable changes to `enrol_adele` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1] — 2026-12-04, Version 2026120400
+
+Sicherheitsrelease zu local_adele #21 („Security: Audit and correct mod/adele:readinstance risk
+classification (default user role)“). Alle drei ADELE-Plugins auf 2026120400 (Lockstep), gemeinsam
+mit `tool_adeleautogroup` 2026120400. Audit-Protokoll: `docs/abnahme/local-21.md`.
+
+### Security
+
+- **mod_adele:** `mod/adele:readinstance` trägt nicht mehr RISK_XSS, sondern **RISK_PERSONAL**
+  (`db/access.php`). Das Recht ist die Teilnehmeransicht einer Aktivität: es schreibt nichts und
+  veröffentlicht nichts für andere; die Ansicht kann Namen und Fortschritt der eigenen Gruppe zeigen.
+  Archetyp `user` bleibt CAP_ALLOW (Lernende behalten die Ansicht). Moodles Sicherheitsprüfung
+  `core_defaultuserrole` meldete die Standardrolle deswegen als kritisch; sie ist jetzt OK, solange
+  die Rolle kein anderes riskantes Recht hat. Das Upgrade übernimmt die Metadaten über Moodles
+  normales `update_capabilities()` (Versionssprung, keine eigene Migration); Rollenanpassungen der
+  Seite bleiben unverändert.
+- **local_adele:** Was die Teilnehmeransicht als HTML rendert (Rückmeldungstexte eines Knotens,
+  Kursbeschreibungen eines Knotens) und die Vorlagen dieser Texte gehen an Lesende nur gereinigt
+  hinaus (`output_guard::clean_path_json()`, Moodles HTML Purifier über `clean_text()`): in
+  `learning_paths::get_learning_user_relation()` (eigener Pfad, Lehrendenansicht eines Lernenden)
+  und in `get_learningpath` für alle, die den Pfad nicht bearbeiten. Editor/innen des Pfades
+  erhalten unverändert, was geschrieben wurde. Gespeichert wird nichts anders.
+- **local_adele (Vue):** Der Kursdialog des Editors (`ModalCourse.vue`) wandelte eine
+  Kurszusammenfassung über `innerHTML` eines Elements der Seite in Text; ein `onerror` darin lief.
+  Jetzt `composables/htmlText.js::htmlToText()` (DOMParser, inertes Dokument). Bundle neu gebaut.
+
+### Tests
+
+- mod_adele `readinstance_risk_test` (5): Metadaten; keine ADELE-Capability der Standardrolle mit
+  RISK_XSS/CONFIG/DATALOSS; `core_defaultuserrole` OK, mit einem fremden riskanten Recht CRITICAL,
+  mit der alten Kennzeichnung CRITICAL; Berechtigung positiv/negativ (Teilnehmeransicht, Verbot in
+  der Aktivität, nicht im Kurs, Gast); Upgrade-Weg (`update_capabilities`) setzt die Kennzeichnung,
+  Rollenanpassungen bleiben, zweiter Lauf ändert nichts.
+- local_adele `issue21_output_guard_test` (5): gespeichertes XSS über die Dienste der
+  Teilnehmeransicht (Lernende/r sieht Markup ohne Skript, Handler, `javascript:`; Editor/in sieht das
+  Geschriebene; Speicher unverändert); fremde Lernende lesen nichts über IDs; Textfelder und Pfade
+  ohne Markup unverändert; Parameter der Lesedienste nur Zahlen (reflektiertes XSS).
+- Jest `htmlText.spec.js` (4).
+
+### Neue Befunde
+
+- `docs/issues/local_adele-issue-authoring-capabilities-risk.md`: Autorenrechte
+  (`local/adele:edit` für die Standardrolle, `canmanage`, `assist`) ohne Risikokennzeichnung;
+  HTML einer Mit-Editorin in der Editoransicht. Nicht Teil von #21.
+
 ## [0.8.0] — 2026-12-02, Version 2026120200
 
 Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120200), Nacharbeit zum Re-Audit

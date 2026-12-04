@@ -7,7 +7,7 @@
 set -uo pipefail
 db=${1:?db}; root=${2:?out}
 mkdir -p "$root"
-export ADELE_REPO_BASE=file:///home/claude/replay/repos
+export ADELE_REPO_BASE=${ADELE_REPO_BASE-file:///home/claude/replay/repos}
 SRC=${SRC:-/home/claude/gh/moodle-tool_adeleautogroup} BASE=/home/claude/cmp_main/tool
 bash /tmp/ci_services.sh start
 run() {  # job key matrix...

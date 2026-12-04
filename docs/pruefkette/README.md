@@ -199,3 +199,24 @@ Gegenmaßnahme (seit 2026120200, vor jeder Lieferung):
   (getrennte Datenbankinstanzen, Begleiter aus `delivery_repos.sh`). Nicht nachspielbar sind
   Schritte, die Binärdownloads brauchen (`moodle-plugin-ci install` lädt Node, Playwright-Browser
   aus dem Netz); sie werden als NOT REPLAYED ausgewiesen, nicht als grün.
+
+
+## Nachtrag 2026-12-04: local_adele #21 und CI-Nachträge vom 02.12.2026
+
+Neu bzw. aktualisiert (die Fassungen, mit denen die Nachträge vom 02.12.2026 und die Lieferung
+2026120400 geprüft wurden):
+
+- `tree_diff.sh` (CI-01): gelieferte Überlagerung gegen den gepushten Tree nach Pfad, Blob und Modus.
+- `site_client_check.sh` (CI-02): Logikprobe des Client-Bootstraps von `site.sh` mit Stellvertretern.
+- `delivery_repos.sh`, `zip_trees.sh`: Trees mit den Modi des Repositorys (`core.fileMode=false`).
+- `ci_replay.py`: `if:` wie der Runner (Statusfunktionen, `steps.X.outcome`), `--needs`.
+- `gate_checks.sh`, `gate_fixture.py`: Gate-Gegenproben 20 Fälle, `ci-record`-Zählungen.
+- `wt_tree.sh`, `wt_vs_dev.sh`: Tree eines Arbeitsstands, wie er gepusht würde; Unterschied zu
+  `origin/development`.
+- `r21_evidence.sh` mit `r21_state.php-cli`, `r21_overrides.php-cli`, `r21_unrelated.php-cli` (PHP-Skripte für die Kommandozeile; Endung nicht `.php`, damit der Codechecker des Plugins sie nicht als Plugin-Code prüft) (#21, AK5/AK6):
+  Wegwerfseite je Datenbank – Neuinstallation des GitHub-Stands, Rollenanpassungen,
+  `core_defaultuserrole`; Upgrade auf die Arbeitsstände; zweiter Upgrade-Lauf; Neuinstallation der
+  Lieferung; ein fremdes riskantes Recht der Standardrolle. Admin-Passwort zufällig, in den Logs
+  geschwärzt.
+- `mut21.sh` (#21): Gegenproben gegen `output_guard` und seine Aufrufer; `pu_final21.sh`: Endläufe
+  nach den Gegenproben auf neu installierten Testseiten.

@@ -6,7 +6,7 @@ set -uo pipefail
 OUT=${1:?out}; rm -rf "$OUT"; mkdir -p "$OUT"
 SRC=/home/claude/gh/moodle-tool_adeleautogroup
 BASE=/home/claude/cmp_main/tool
-export ADELE_REPO_BASE=file:///home/claude/replay/repos GITHUB_REPOSITORY=ralferlebach/moodle-tool_adeleautogroup \
+export ADELE_REPO_BASE=${ADELE_REPO_BASE:-https://github.com/ralferlebach} GITHUB_REPOSITORY=ralferlebach/moodle-tool_adeleautogroup \
   GITHUB_REPOSITORY_OWNER=ralferlebach GITHUB_STEP_SUMMARY=/dev/null REF=development
 export PATH=/home/claude/replay/gatecheck/bin:$PATH
 commit() {  # $1 dir: the overlay committed on the repository's history; prints the sha
@@ -88,4 +88,16 @@ case_run 07-upgrade-other-previous RED "$W/ok" "$f"
 f=$(fx tool); r="$f/artifacts/adele-shas-browser-pgsql-$sha/browser-pgsql.tsv"
 sed -i "s/$sha/2222222222222222222222222222222222222222/" "$r"
 case_run 08-browser-other-tool-commit RED "$W/ok" "$f"
+# 9 (02.12.2026) what ran: PHPUnit did not run in a PHP x DB job; a scenario missing; Behat failed;
+#   T18 not run (setup failed: the record has no T18 line)
+f=$(fx nophpunit); c="$f/artifacts/adele-shas-ci-8.3-mariadb-$sha/ci-8.3-mariadb.counts"; sed -i '/^phpunit/d' "$c"
+case_run 09a-phpunit-not-run RED "$W/ok" "$f"
+f=$(fx noscenario); c="$f/artifacts/adele-shas-scenarios-pgsql-$sha/scenarios-pgsql.counts"; sed -i '/\tC02\t/d' "$c"
+case_run 09b-scenario-c02-missing RED "$W/ok" "$f"
+f=$(fx behatfail); c="$f/artifacts/adele-shas-ci-8.2-pgsql-$sha/ci-8.2-pgsql.counts"; sed -i 's/^behat\tscenarios\t4\tok/behat\tscenarios\t3\tnot-ok/' "$c"
+case_run 09c-behat-one-failed RED "$W/ok" "$f"
+f=$(fx not18); c="$f/artifacts/adele-shas-t20-mariadb-$sha/t20-mariadb.counts"; sed -i '/t18-phpunit/d' "$c"
+case_run 09d-t18-not-run RED "$W/ok" "$f"
+f=$(fx nocounts); rm "$f/artifacts/adele-shas-upgrade-2026112800-pgsql-$sha/upgrade-2026112800-pgsql.counts"
+case_run 09e-record-without-counts RED "$W/ok" "$f"
 echo; cat "$OUT/00-summary.txt" | grep -c '^PASS' | xargs echo "passed:"; grep -c '^FAIL' "$OUT/00-summary.txt" | xargs echo "failed:"

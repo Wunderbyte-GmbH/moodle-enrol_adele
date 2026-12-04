@@ -2,7 +2,7 @@
 """Replay one job of a GitHub workflow of tool_adeleautogroup locally, step by step, as the runner
 would - before anything is delivered (01.12.2026: CI steps that never ran locally broke the runs).
 
-  ci_replay.py WORKFLOW JOB KEY=VALUE... --src DIR --work DIR [--base REPO]
+  ci_replay.py WORKFLOW JOB KEY=VALUE... --src DIR --work DIR [--base REPO] [--needs success|failure]
 
 - The commit under test is DIR (the overlay as delivered) committed on top of a clone of BASE (the
   repository with its history, e.g. for PREVIOUS_TOOL_SHA); checkout steps get exactly that tree.
@@ -12,7 +12,8 @@ would - before anything is delivered (01.12.2026: CI steps that never ran locall
 - uses: actions/checkout -> the prepared tree; setup-php -> the local PHP; upload-artifact -> copy.
   Any other "uses" is reported as NOT REPLAYED and fails the replay.
 - GITHUB_ENV, GITHUB_PATH, GITHUB_STEP_SUMMARY, RUNNER_TEMP behave as on the runner. A step fails
-  the job unless continue-on-error; later steps run only with if: always().
+  the job unless continue-on-error; the steps' if: is evaluated like the runner does (status
+  functions, steps.<id>.outcome).
 """
 import os, re, shutil, subprocess, sys, yaml, json, time
 
@@ -52,7 +53,7 @@ if base:
 else:
     os.makedirs(tree); sh(f'git -C "{tree}" init -q')
 r = sh(f'rsync -a --delete --exclude .git --exclude node_modules --exclude test-results --exclude playwright-report '
-       f'--exclude results.json "{src}/" "{tree}/" && git -C "{tree}" add -A && '
+       f'--exclude results.json "{src}/" "{tree}/" && git -C "{tree}" -c core.fileMode=false add -A && '
        f'git -C "{tree}" -c user.name=replay -c user.email=replay@example.invalid commit -q --allow-empty -m replay '
        f'&& git -C "{tree}" rev-parse HEAD')
 assert r.returncode == 0, r.stderr
@@ -74,7 +75,20 @@ for k, v in (doc.get('env') or {}).items():
 
 def expr(text, stepenv):
     def rep(m):
-        e = m.group(1).strip()
+        # a || b: the first non-empty operand (a push has no github.event.pull_request: empty).
+        for e in [x.strip() for x in m.group(1).split('||')]:
+            v = one(e)
+            if v:
+                return v
+        return ''
+    def one(e):
+        if e.startswith('github.event.') or e == 'github.head_ref':
+            return ''
+        if e.startswith('needs.') and e.endswith('.result'):
+            # The results of the jobs this one needs: given with --needs (the replay runs one job).
+            if 'needs' not in opts:
+                raise SystemExit(f'{e}: give the results of the needed jobs with --needs success|failure')
+            return opts['needs']
         if e.startswith('matrix.'):
             return matrix[e[7:]]
         if e.startswith('env.'):
@@ -93,14 +107,42 @@ def ports(text):
 for k, v in (j.get('env') or {}).items():
     env[k] = expr(str(v), env)
 name = expr(j.get('name', job), env)
+# moodle-plugin-ci install sets up Node with nvm (a downloaded binary) - not run here (rules of this
+# environment); such a job is reported as not replayed, never as green.
+if any('moodle-plugin-ci install' in str(st.get('run', '')) for st in j['steps']):
+    print(f'== replay {wf} / {name}: NOT REPLAYED - "moodle-plugin-ci install" downloads Node (nvm)')
+    sys.exit(3)
 print(f'== replay {wf} / {name} at {sha[:10]}')
 failed = False
 results = []
+outcomes = {}
+
+
+def should_run(cond, failed, outcomes):
+    """A step's if: as the runner evaluates it - status functions, steps.<id>.outcome/conclusion,
+    &&, ||, !, ==, !=; without a status function GitHub adds success()."""
+    c = cond.strip()
+    if c.startswith('${{') and c.endswith('}}'):
+        c = c[3:-2].strip()
+    if not c:
+        return not failed
+    if not re.search(r'\b(always|failure|success|cancelled)\(\)', c):
+        c = f'success() && ({c})'
+    c = re.sub(r"steps\.([\w-]+)\.(outcome|conclusion)", lambda m: repr(outcomes.get(m.group(1), '')), c)
+    c = c.replace('always()', 'True').replace('cancelled()', 'False')
+    c = c.replace('failure()', repr(failed)).replace('success()', repr(not failed))
+    c = c.replace('!=', ' __NE__ ').replace('&&', ' and ').replace('||', ' or ')
+    c = re.sub(r'!(?!=)', ' not ', c).replace(' __NE__ ', ' != ')
+    return bool(eval(c, {'__builtins__': {}}, {}))
+
+
 for n, step in enumerate(j['steps']):
     label = step.get('name') or step.get('uses') or step.get('run', '').split('\n')[0]
-    cond = str(step.get('if', ''))
-    if failed and 'always()' not in cond:
-        results.append((label, 'skipped')); continue
+    if not should_run(str(step.get('if', '')), failed, outcomes):
+        results.append((label, 'skipped')); print(f'  skipped         {label}')
+        if step.get('id'):
+            outcomes[step['id']] = 'skipped'
+        continue
     stepenv = dict(env)
     # GITHUB_ENV and GITHUB_PATH of earlier steps.
     for line in open(genv):
@@ -117,8 +159,13 @@ for n, step in enumerate(j['steps']):
         u = step['uses']
         w = step.get('with') or {}
         if u.startswith('actions/checkout'):
-            dest = os.path.join(work, expr(w.get('path', '.'), stepenv))
-            r = sh(f'git clone -q "{tree}" "{dest}" && git -C "{dest}" checkout -q {sha}')
+            dest = os.path.normpath(os.path.join(work, expr(w.get('path', '.'), stepenv)))
+            if dest == os.path.normpath(work):
+                # Checked out into the workspace itself (no path): clone beside it, move it in.
+                r = sh(f'git clone -q "{tree}" "{temp}/_co" && git -C "{temp}/_co" checkout -q {sha} '
+                       f'&& (cd "{temp}/_co" && tar -cf - .) | (cd "{dest}" && tar -xf -) && rm -rf "{temp}/_co"')
+            else:
+                r = sh(f'git clone -q "{tree}" "{dest}" && git -C "{dest}" checkout -q {sha}')
             site = os.path.join(dest, 'tests/integration/ci/site.sh')
             if os.path.exists(site):
                 text = open(site).read()
@@ -143,6 +190,8 @@ for n, step in enumerate(j['steps']):
         ok = r.returncode == 0
     dt = time.time() - t0
     status = 'ok' if ok else ('failed (continue-on-error)' if step.get('continue-on-error') else 'FAILED')
+    if step.get('id'):
+        outcomes[step['id']] = 'success' if ok else 'failure'
     if not ok and not step.get('continue-on-error'):
         failed = True
     results.append((label, f'{status} {dt:.0f}s'))
