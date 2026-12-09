@@ -5,6 +5,207 @@ All notable changes to `enrol_adele` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1] — 2026-12-04, Version 2026120400
+
+Sicherheitsrelease zu local_adele #21 („Security: Audit and correct mod/adele:readinstance risk
+classification (default user role)“). Alle drei ADELE-Plugins auf 2026120400 (Lockstep), gemeinsam
+mit `tool_adeleautogroup` 2026120400. Audit-Protokoll: `docs/abnahme/local-21.md`.
+
+### Security
+
+- **mod_adele:** `mod/adele:readinstance` trägt nicht mehr RISK_XSS, sondern **RISK_PERSONAL**
+  (`db/access.php`). Das Recht ist die Teilnehmeransicht einer Aktivität: es schreibt nichts und
+  veröffentlicht nichts für andere; die Ansicht kann Namen und Fortschritt der eigenen Gruppe zeigen.
+  Archetyp `user` bleibt CAP_ALLOW (Lernende behalten die Ansicht). Moodles Sicherheitsprüfung
+  `core_defaultuserrole` meldete die Standardrolle deswegen als kritisch; sie ist jetzt OK, solange
+  die Rolle kein anderes riskantes Recht hat. Das Upgrade übernimmt die Metadaten über Moodles
+  normales `update_capabilities()` (Versionssprung, keine eigene Migration); Rollenanpassungen der
+  Seite bleiben unverändert.
+- **local_adele:** Was die Teilnehmeransicht als HTML rendert (Rückmeldungstexte eines Knotens,
+  Kursbeschreibungen eines Knotens) und die Vorlagen dieser Texte gehen an Lesende nur gereinigt
+  hinaus (`output_guard::clean_path_json()`, Moodles HTML Purifier über `clean_text()`): in
+  `learning_paths::get_learning_user_relation()` (eigener Pfad, Lehrendenansicht eines Lernenden)
+  und in `get_learningpath` für alle, die den Pfad nicht bearbeiten. Editor/innen des Pfades
+  erhalten unverändert, was geschrieben wurde. Gespeichert wird nichts anders.
+- **local_adele (Vue):** Der Kursdialog des Editors (`ModalCourse.vue`) wandelte eine
+  Kurszusammenfassung über `innerHTML` eines Elements der Seite in Text; ein `onerror` darin lief.
+  Jetzt `composables/htmlText.js::htmlToText()` (DOMParser, inertes Dokument). Bundle neu gebaut.
+
+### Tests
+
+- mod_adele `readinstance_risk_test` (5): Metadaten; keine ADELE-Capability der Standardrolle mit
+  RISK_XSS/CONFIG/DATALOSS; `core_defaultuserrole` OK, mit einem fremden riskanten Recht CRITICAL,
+  mit der alten Kennzeichnung CRITICAL; Berechtigung positiv/negativ (Teilnehmeransicht, Verbot in
+  der Aktivität, nicht im Kurs, Gast); Upgrade-Weg (`update_capabilities`) setzt die Kennzeichnung,
+  Rollenanpassungen bleiben, zweiter Lauf ändert nichts.
+- local_adele `issue21_output_guard_test` (5): gespeichertes XSS über die Dienste der
+  Teilnehmeransicht (Lernende/r sieht Markup ohne Skript, Handler, `javascript:`; Editor/in sieht das
+  Geschriebene; Speicher unverändert); fremde Lernende lesen nichts über IDs; Textfelder und Pfade
+  ohne Markup unverändert; Parameter der Lesedienste nur Zahlen (reflektiertes XSS).
+- Jest `htmlText.spec.js` (4).
+
+### Neue Befunde
+
+- `docs/issues/local_adele-issue-authoring-capabilities-risk.md`: Autorenrechte
+  (`local/adele:edit` für die Standardrolle, `canmanage`, `assist`) ohne Risikokennzeichnung;
+  HTML einer Mit-Editorin in der Editoransicht. Nicht Teil von #21.
+
+## [0.8.0] — 2026-12-02, Version 2026120200
+
+Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120200), Nacharbeit zum Re-Audit
+2026120101 (N04, local #20). Alle drei ADELE-Plugins auf 2026120200 (mod_adele und enrol_adele nur
+Versionsgleichstand, keine Codeänderung).
+
+### Changed
+
+- local_adele #20: Pfad und Knotenindex sind eine Änderung. `node_index::write()` / `insert()`
+  nehmen den Pfad-Lock (`local_adele_lp_nodes`, Schlüssel `path<id>`), schreiben den Pfad und die
+  Indexzeilen aus dem dann gespeicherten JSON in einer Transaktion (Rollback bei Fehler); alle
+  Schreibstellen (`learning_paths` Speichern, Ändern, Duplizieren, Löschen; `path_edges`) laufen
+  darüber. `refresh()` und `rebuild()` nehmen denselben Lock und lesen das JSON unter ihm;
+  `rebuild()` erfasst auch Indexzeilen gelöschter Pfade. Neuer String `error_lpnodes_lock`.
+- `enrol_state::get_learningpaths_with_node_course()` schreibt nicht mehr: ein veralteter Treffer
+  wird gegen das JSON geprüft und weggelassen, nicht korrigiert (Vertrag im Docblock).
+- Upgrade-Schritt 2026120200: `node_index::rebuild()`.
+
+### Tests
+
+- `issue20_inverse_node_course_api_test`: neu `test_read_api_never_writes`, `test_write_is_atomic`,
+  `test_rebuild_reads_the_json_stored_now`; `test_drift_deleted_course_and_rebuild` auf die nur
+  lesende API umgestellt. Zwei-Prozess-Szenarien X02 (parallele Änderungen, Rebuild während Änderung
+  und Löschung, parallele Refreshes) und X03 (Vorschau auf veraltetem Index) im Tool.
+
+## [0.8.0] — 2026-12-01, Version 2026120101
+
+Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120101), Nacharbeit zum Re-Audit
+2026120100 (P1-06, local #20). Alle drei ADELE-Plugins auf 2026120101 (mod_adele und enrol_adele
+nur Versionsgleichstand, keine Codeänderung).
+
+### Added
+
+- local_adele #20: inverser Knotenindex `local_adele_lp_nodes` (Kurs × Lernpfad, eindeutig, Index
+  auf `courseid`). `\local_adele\node_index::refresh()/remove()/rebuild()`; gepflegt an allen
+  Schreibstellen des Pfad-JSON (`learning_paths::save_learning_path`, `update_learning_path`,
+  Duplizieren, Löschen, `path_edges`), aufgebaut im Upgrade-Schritt 2026120101 und täglich durch
+  den Task `rebuild_node_index` (03:55).
+
+### Changed
+
+- `enrol_state::get_learningpaths_with_node_course()` liest über den Index statt über
+  `LIKE` auf dem Pfad-JSON: die Arbeit wächst mit der Zahl der Pfade, die den Kurs nennen, nicht
+  mit der Zahl aller Pfade (Abfrageplan beider Datenbanken: Szenario X01 des Tools). Jeder Treffer
+  wird gegen das JSON geprüft; eine veraltete Indexzeile wird korrigiert statt beantwortet.
+- Vertrag (Docblock): unbekannter oder gelöschter Kurs, id ≤ 0 → `[]`; gelöschter Pfad nie
+  gelistet; ein am API vorbei geänderter Pfad fehlt höchstens bis zum nächsten Treffer bzw.
+  nächtlichen Neuaufbau, ist aber nie falsch enthalten.
+
+### Tests
+
+- `issue20_inverse_node_course_api_test`: `test_index_follows_the_api` (Speichern, Ändern,
+  Löschen über die API), `test_drift_deleted_course_and_rebuild` (Drift am API vorbei, gelöschter
+  Kurs, Neuaufbau). Gegenproben I1–I3 (Index nicht gepflegt, Treffer nicht geprüft, kein Vertrag
+  für gelöschte Kurse) machen sie rot.
+
+## [0.8.0] — 2026-12-01, Version 2026120100
+
+Gemeinsame Lieferung mit `tool_adeleautogroup` 0.1.0-dev (2026120100), Nacharbeit zum Audit vom
+01.12.2026. Alle drei ADELE-Plugins auf 2026120100, die Abhängigkeiten untereinander ebenso.
+
+### Added
+
+- local_adele #20: inverse Lese-API in `\local_adele\enrol_state` (keine Verhaltensänderung):
+  - `get_learningpaths_with_node_course(courseid)`: alle Lernpfade, in denen ein Kurs Knotenkurs ist
+    (Vorfilter in SQL, danach exakte Auswertung der Knoten; ein Kurs, dessen id nur Teil einer
+    anderen id ist, passt nicht);
+  - `get_node_courseids_of_learningpath(lpid)` und `get_node_courseids_of_path(json)`;
+  - `get_host_embeddings_for_paths(lpids)`: Einbettungen vieler Pfade in einer Abfrage je 1000;
+  - `get_learningpath_names(lpids)`.
+  Tests: `tests/issue20_inverse_node_course_api_test.php` (Gleichheit mit
+  `host_policy::get_node_courseids()`, Teilstring-ids, gelöschte Pfade, Batch = Einzelabfrage).
+- mod_adele: `host_policy::get_embeddings_for_paths(lpids)` (Batch-Fassung von
+  `get_embeddings_for_path()`, für #20).
+
+### Prüfkette
+
+- Kommentare und Nachweise werden ab dieser Lieferung für alle ADELE-Plugins und
+  `tool_adeleautogroup` gemeinsam geliefert (`adele-0.8.0-2026120100-kommentare.zip`,
+  `-nachweise.zip`).
+
+## [0.8.0] — 2026-11-28, Version 2026112800
+
+### CI (Nachlieferung 28.11.2026, Version unverändert)
+
+- Release gate (local, mod, enrol): Dienst `mysql:8.4` ohne `MYSQL_USER: 'root'` – der
+  MySQL-Entrypoint lehnte ihn ab, alle Jobs scheiterten beim Container-Start (Läufe 124786856802,
+  124786949585, 124787005615).
+- Prüfkette: `docs/pruefkette/ci_preflight.py` als erster Schritt von `ci_gate.sh` und
+  `ci_gate_tool.sh` (Container, Platzhalter, Matrix, Begleit-Versionen, entfernte Dateien,
+  Release-Artefakt), ergänzt um P8 (Seed-Variablen erreichen den Job) und P9 (Fehlerbündel);
+  `docs/pruefkette/run_tool_e2e_ci.sh` (Browserlauf mit der Eingabe der CI).
+
+### Tests
+
+- local_adele #14 DoD2-L4: E2E L4 (mod `groups-live.spec.ts`):
+  - dieselbe Person aktiv an zwei Knoten;
+  - Avatar, Name und Zustand;
+  - nie Beobachtete ohne Marker;
+  - kontrollierter Ablauf des Fensters: Polling ohne Neuladen, der inaktive
+    Marker nur am zuletzt beobachteten Knoten.
+- local_adele #18 DoD3: E2E D1 (Chromium und Firefox): zwei Instanzen desselben
+  Dialogs gleichzeitig in einer Anwendung.
+
+### Prüfkette
+
+- `package.sh` prüft die Lieferung so, wie das Repository sie bekommt: ZIP über
+  `origin/development`, die zu löschenden Dateien und das Bundle-Gate ohne und
+  mit den Löschungen (`overlay_check.sh`). Auslöser: Bundle-Gate rot auf
+  `f618e747`, weil `FeedbackModal.vue` im Repository blieb.
+
+## [0.8.0] — 2026-11-27, Version 2026112701
+
+### Removed
+
+- local_adele #18 DoD2: Der nie erreichbare Dialog „Feedback bearbeiten“
+  (`FeedbackModal.vue`) ist entfernt, mit Freigabe des Auftraggebers vom
+  2026-11-27. Das Feedback wird im Feedback-Knoten bearbeitet;
+  regressionsgeprüft mit E2E E1 im Zugangs- und im Abschlusseditor.
+
+### Fixed
+
+- local_adele #13 (Re-Audit 2026-11-27 abends, P2): Die Rolle einer
+  ausgesetzten oder abgelaufenen Lehrenden-Freigabe (kind 3) zählt nicht mehr.
+  Eine Lehrende mit eigener Einschreibung und inaktiver Studierenden-Freigabe
+  erschien vorher als Lernende.
+
+## [0.8.0] — 2026-11-27 (2026112700, local_adele, mod_adele, enrol_adele)
+
+Releasename aller drei Plugins auf 0.8.0. Ausführlich im Prüfstand
+(`docs/abnahme/README.md`), in den Nachweisen
+(`docs/abnahme/nachweise-20261127.md`) und in den Kommentaren je Issue
+(Paket `adele-0.8.0-kommentare.zip`).
+
+### Fixed
+
+- local_adele #13 AK1.5: Eine Person, die nur über eine Lehrenden-Freigabe der
+  Lehrenden-Ansicht (enrol_adele kind 3) im Kurs ist, gilt jetzt als Personal.
+  Vorher stand sie als „ohne Lernpfad“ in den Listen, und mit einem Snapshot
+  des Pfads erschien sie als Lernende
+  (`enrol_state::get_nonparticipant_userids()`).
+
+### Tests
+
+- `local/tests/roster_lifecycle_test.php`: der Roster über echte Wege, mit
+  diesen Fällen:
+  - Einschreibung und Austritt über den Startkurs;
+  - Karenz der aufgeschobenen Löschung (300 s, als Fenster vom Auftraggeber
+    am 2026-11-27 angenommen);
+  - Suspendierung und Abmeldung von außen;
+  - parallele aktive Einschreibung;
+  - Lehrenden-Freigabe ohne und mit Snapshot.
+
+  Geprüft wird jeweils in Teilnehmerliste, Live-Markern und -Zähler,
+  Gruppenübersicht und Nicht-Lernenden.
+
 ## [0.1.11] — 2026-07-24
 
 ### Added — C.4 vollständig: Same-Course-Ausnahme (Session 003, Teil 19)

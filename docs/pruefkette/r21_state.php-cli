@@ -1,0 +1,33 @@
+<?php
+// local_adele #21 evidence: versions, metadata of mod/adele:readinstance, its role rows, the check.
+define('CLI_SCRIPT', true);
+require('config.php');
+global $DB, $CFG;
+$label = $argv[1] ?? '';
+echo "### $label\n";
+echo "moodle {$CFG->release} ({$CFG->version}), php " . PHP_VERSION . ", db {$CFG->dbtype} " . $DB->get_server_info()['version'] . "\n";
+foreach (['mod_adele', 'local_adele', 'enrol_adele', 'tool_adeleautogroup'] as $c) {
+    $v = get_config($c, 'version');
+    $p = core_plugin_manager::instance()->get_plugin_info($c);
+    echo "$c db=$v release=" . ($p->release ?? '?') . "\n";
+}
+$cap = $DB->get_record('capabilities', ['name' => 'mod/adele:readinstance']);
+echo "mod/adele:readinstance riskbitmask={$cap->riskbitmask} (RISK_XSS=" . RISK_XSS . ", RISK_PERSONAL=" . RISK_PERSONAL
+    . ") captype={$cap->captype} contextlevel={$cap->contextlevel}\n";
+$rows = $DB->get_records_sql(
+    "SELECT rc.id, r.shortname, rc.contextid, rc.permission FROM {role_capabilities} rc JOIN {role} r ON r.id = rc.roleid
+      WHERE rc.capability = :cap ORDER BY r.shortname, rc.contextid",
+    ['cap' => 'mod/adele:readinstance']
+);
+foreach ($rows as $r) {
+    echo "  role_capabilities: {$r->shortname} context={$r->contextid} permission={$r->permission}\n";
+}
+echo "  rows=" . count($rows) . " sha1=" . sha1(json_encode(array_values(array_map(fn($r) => [$r->shortname, $r->contextid, $r->permission], $rows)))) . "\n";
+$risky = $DB->get_records_sql(
+    "SELECT rc.capability, c.riskbitmask FROM {role_capabilities} rc JOIN {capabilities} c ON c.name = rc.capability
+      WHERE rc.roleid = :r AND rc.permission = :p AND rc.contextid = :ctx AND " . $DB->sql_bitand('c.riskbitmask', RISK_XSS | RISK_CONFIG | RISK_DATALOSS) . " <> 0",
+    ['r' => $CFG->defaultuserroleid, 'p' => CAP_ALLOW, 'ctx' => context_system::instance()->id]
+);
+echo "default user role: risky allowed capabilities: " . (implode(', ', array_keys($risky)) ?: 'none') . "\n";
+$result = (new \core\check\access\defaultuserrole())->get_result();
+echo "core_defaultuserrole: " . $result->get_status() . " - " . strip_tags($result->get_summary()) . "\n\n";
