@@ -1,0 +1,15 @@
+<?php
+// local_adele #21 evidence: decisions a site has made about the capability before the upgrade.
+define('CLI_SCRIPT', true);
+require('config.php');
+global $DB;
+$gen = null;
+$course = create_course((object) ['fullname' => 'R21 Kurs', 'shortname' => 'R21K', 'category' => 1]);
+$coursectx = context_course::instance($course->id);
+$roleid = create_role('ADELE readers', 'adelereaders', 'Site role reading ADELE activities');
+assign_capability('mod/adele:readinstance', CAP_ALLOW, $roleid, context_system::instance()->id);
+$student = $DB->get_record('role', ['shortname' => 'student']);
+assign_capability('mod/adele:readinstance', CAP_PROHIBIT, $student->id, $coursectx->id);
+$guest = $DB->get_record('role', ['shortname' => 'guest']);
+assign_capability('mod/adele:readinstance', CAP_PREVENT, $guest->id, context_system::instance()->id, true);
+echo "overrides set: adelereaders ALLOW system; student PROHIBIT course {$coursectx->id}; guest PREVENT system\n\n";

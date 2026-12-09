@@ -1,0 +1,9 @@
+<?php
+// local_adele #21 evidence: a risky right unrelated to ADELE for the default user role is still reported.
+define('CLI_SCRIPT', true);
+require('config.php');
+global $CFG;
+assign_capability('moodle/course:update', CAP_ALLOW, $CFG->defaultuserroleid, context_system::instance()->id);
+accesslib_clear_all_caches(true);
+$r = (new \core\check\access\defaultuserrole())->get_result();
+echo "### C2-fremdes-recht (moodle/course:update für die Standardrolle)\ncore_defaultuserrole: " . $r->get_status() . " - " . strip_tags($r->get_summary()) . "\n\n";
